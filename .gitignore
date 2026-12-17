@@ -4,6 +4,7 @@ tests/*.png
 tests/*-output.txt
 
 # Служебные файлы
+dist/
 *.zip
 .env
 Thumbs.db
