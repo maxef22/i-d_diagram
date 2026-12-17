@@ -1,0 +1,10 @@
+# Локальные результаты браузерных тестов
+tests/downloads/
+tests/*.png
+tests/*-output.txt
+
+# Служебные файлы
+*.zip
+.env
+Thumbs.db
+.DS_Store

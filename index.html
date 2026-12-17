@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Учебная i–d диаграмма влажного воздуха: готовые процессы, расчёт точек, нагрев, охлаждение, увлажнение, осушение и смешение.">
+  <meta name="theme-color" content="#10263b">
+  <title>i–d Практикум · процессы влажного воздуха</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand" aria-label="i–d Практикум">
+        <div class="brand-mark" aria-hidden="true">i–d</div>
+        <div class="brand-copy">
+          <div class="brand-title">Практикум</div>
+          <div class="brand-subtitle">Процессы влажного воздуха</div>
+        </div>
+      </div>
+
+      <div class="app-mode-switch" role="tablist" aria-label="Режим приложения">
+        <button class="app-mode-btn is-active" id="modeBasicBtn" type="button" role="tab" aria-selected="true" data-app-mode="basic" title="Один переход A → B или смешение потоков">Процесс</button>
+        <button class="app-mode-btn" id="modeChainBtn" type="button" role="tab" aria-selected="false" data-app-mode="chain" title="Последовательность аппаратов с промежуточными точками">Цепочка</button>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="pressure-chip" title="Барометрическое давление принято постоянным">
+          <span class="pressure-chip__label">P</span>
+          <span class="pressure-chip__value">101,325 кПа</span>
+        </div>
+        <button class="btn btn-ghost" id="resetBtn" type="button" title="Вернуть исходные параметры выбранного сценария" aria-label="Сбросить параметры сценария">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 6.6A6.6 6.6 0 1 1 3.4 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.2 3.4v3.7h3.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Сбросить</span>
+        </button>
+        <button class="btn btn-primary" id="exportBtn" type="button" title="Скачать диаграмму с подписью в PNG" aria-label="Скачать диаграмму в PNG">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6v9.2m0 0 3.2-3.2M10 11.8 6.8 8.6M3.4 14.2v1.9c0 .7.5 1.2 1.2 1.2h10.8c.7 0 1.2-.5 1.2-1.2v-1.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="exportBtnLabel">Скачать PNG</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="library panel" aria-label="Библиотека учебных сценариев">
+        <div class="panel-heading">
+          <div class="eyebrow" id="libraryEyebrow">Учебные сценарии</div>
+          <h2 id="libraryTitle">Библиотека процессов</h2>
+          <p id="librarySubtitle">Готовые примеры с типовыми условиями и пояснениями</p>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="Фильтр сценариев"></div>
+        <div class="preset-list" id="presetList"></div>
+        <div class="library-footnote">
+          <span class="library-footnote__mark">i</span>
+          <span id="libraryFootnote">Учебная модель. Сценарии рассчитаны для давления 101 325 Па; параметры можно менять вручную.</span>
+        </div>
+      </aside>
+
+      <section class="diagram panel" aria-label="i–d диаграмма влажного воздуха">
+        <header class="diagram-head">
+          <div class="diagram-heading">
+            <div class="eyebrow">Рамзин · влажный воздух</div>
+            <h2>I–d диаграмма</h2>
+          </div>
+          <div class="diagram-status">
+            <span class="status-label" id="statusLabel">Текущий процесс</span>
+            <div class="process-pill" id="processPill">
+              <span class="process-pill__dot"></span>
+              <span class="process-pill__text" id="processPillText">—</span>
+            </div>
+          </div>
+        </header>
+
+        <div class="chart-wrap" id="chartWrap">
+          <div class="chart-scroll" id="chartScroll">
+            <svg id="chart" class="chart" role="img" aria-label="i–d диаграмма влажного воздуха с точками процесса"></svg>
+          </div>
+          <div class="cursor-readout" id="cursorReadout" aria-hidden="true"></div>
+          <div class="chart-loading" id="chartLoading">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Строим диаграмму…</span>
+          </div>
+        </div>
+
+        <footer class="chart-foot">
+          <div class="chain-legend" id="chainLegend" hidden aria-label="Этапы цепочки"></div>
+          <div class="legend" aria-label="Обозначения на диаграмме">
+            <span class="legend__item"><i class="legend__sample legend__sample--iso"></i>изотермы t</span>
+            <span class="legend__item"><i class="legend__sample legend__sample--i"></i>энтальпия i</span>
+            <span class="legend__item"><i class="legend__sample legend__sample--rh"></i>относительная влажность φ</span>
+            <span class="legend__item"><i class="legend__sample legend__sample--process"></i>процесс</span>
+            <span class="legend__item"><i class="legend__sample legend__sample--fog"></i>зона тумана</span>
+          </div>
+          <div class="chart-swipe-hint" aria-hidden="true">
+            <span class="chart-swipe-hint__arrow">↔</span>
+            <span>диаграмма прокручивается вбок</span>
+          </div>
+          <div class="chart-foot-hint" id="chartFootHint">
+            <span class="point-chip point-chip--a">A</span>
+            <span class="point-chip point-chip--b">B</span>
+            <span id="chartFootHintText">тяните точки · наведите курсор для считывания</span>
+          </div>
+        </footer>
+      </section>
+
+      <aside class="inspector panel" aria-label="Параметры и расчёт процесса">
+        <div class="inspector-head">
+          <div>
+            <div class="eyebrow">Расчёт</div>
+            <h2 id="inspectorTitle">Параметры процесса</h2>
+          </div>
+          <span class="mode-badge" id="modeBadge">Сценарий</span>
+        </div>
+
+        <section class="inspector-section points-section" id="pointsSection" aria-labelledby="pointsHeading">
+          <div class="section-heading">
+            <h3 id="pointsHeading">Точки процесса</h3>
+            <button class="icon-btn" id="swapBtn" type="button" title="Поменять точки A и B местами" aria-label="Поменять точки A и B местами">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h11m0 0-2.6-2.6M15 7l-2.6 2.6M16 13H5m0 0 2.6 2.6M5 13l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+
+          <article class="state-card" id="cardA" data-point="A">
+            <div class="state-head">
+              <div class="state-id">
+                <span class="point-dot point-dot--a">A</span>
+                <span class="state-title" id="titleA">Точка A</span>
+              </div>
+              <label class="mode-wrap">
+                <span class="sr-only">Способ задания точки A</span>
+                <select class="mode-select" id="modeA" aria-label="Способ задания точки A">
+                  <option value="tphi">t + φ</option>
+                  <option value="td">t + d</option>
+                  <option value="ti">t + i</option>
+                  <option value="di">d + i</option>
+                </select>
+              </label>
+            </div>
+            <div class="state-caption" id="captionA"></div>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label" id="labelA1">Температура, °C</span>
+                <input class="num-input" id="inputA1" type="number" step="any" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span class="field-label" id="labelA2">φ, %</span>
+                <input class="num-input" id="inputA2" type="number" step="any" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <div class="state-error" id="errorA" role="alert"></div>
+            <div class="state-meta" id="metaA"></div>
+          </article>
+
+          <article class="state-card" id="cardB" data-point="B">
+            <div class="state-head">
+              <div class="state-id">
+                <span class="point-dot point-dot--b">B</span>
+                <span class="state-title" id="titleB">Точка B</span>
+              </div>
+              <label class="mode-wrap">
+                <span class="sr-only">Способ задания точки B</span>
+                <select class="mode-select" id="modeB" aria-label="Способ задания точки B">
+                  <option value="tphi">t + φ</option>
+                  <option value="td">t + d</option>
+                  <option value="ti">t + i</option>
+                  <option value="di">d + i</option>
+                </select>
+              </label>
+            </div>
+            <div class="state-caption" id="captionB"></div>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label" id="labelB1">Температура, °C</span>
+                <input class="num-input" id="inputB1" type="number" step="any" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span class="field-label" id="labelB2">φ, %</span>
+                <input class="num-input" id="inputB2" type="number" step="any" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <div class="state-error" id="errorB" role="alert"></div>
+            <div class="state-meta" id="metaB"></div>
+          </article>
+        </section>
+
+        <section class="inspector-section result-section" id="resultSection" aria-labelledby="resultHeading">
+          <div class="section-heading">
+            <h3 id="resultHeading">Результат</h3>
+            <span class="section-note" id="resultScopeNote">на 1 кг сухого воздуха</span>
+          </div>
+
+          <div class="result-card" id="processResult">
+            <div class="result-top">
+              <span class="result-icon" id="resultIcon" aria-hidden="true"></span>
+              <div class="result-copy">
+                <div class="result-kicker">Процесс</div>
+                <h3 id="resultTitle">—</h3>
+                <p class="result-sub" id="resultHint">—</p>
+              </div>
+            </div>
+            <div class="metric-grid" aria-label="Изменение параметров">
+              <div class="metric">
+                <span class="metric__label">Δt, °C</span>
+                <strong class="metric__value" id="metricDt">—</strong>
+              </div>
+              <div class="metric">
+                <span class="metric__label">Δd, г/кг</span>
+                <strong class="metric__value" id="metricDd">—</strong>
+              </div>
+              <div class="metric">
+                <span class="metric__label">Δi, кДж/кг</span>
+                <strong class="metric__value" id="metricDi">—</strong>
+              </div>
+            </div>
+            <div class="result-note" id="resultNote"></div>
+          </div>
+
+          <div class="result-card result-card--mixing" id="mixingResult" hidden>
+            <div class="result-top">
+              <span class="result-icon result-icon--mixing" id="mixIcon" aria-hidden="true"></span>
+              <div class="result-copy">
+                <div class="result-kicker">Расчёт смеси</div>
+                <h3>Смешение потоков</h3>
+                <p class="result-sub">Точка C лежит на прямой A–B, ближе к потоку с большей долей.</p>
+              </div>
+            </div>
+
+            <label class="mix-slider" for="mixSlider">
+              <span class="mix-slider__head">
+                <span id="mixSliderLabel">Доля рециркуляции</span>
+                <strong id="mixShareValue">60 %</strong>
+              </span>
+              <input id="mixSlider" type="range" min="0" max="100" step="1" value="60" aria-label="Доля второго потока в смеси">
+            </label>
+
+            <div class="metric-grid metric-grid--four" aria-label="Параметры точки смеси C">
+              <div class="metric">
+                <span class="metric__label">t, °C</span>
+                <strong class="metric__value" id="mixT">—</strong>
+              </div>
+              <div class="metric">
+                <span class="metric__label">φ, %</span>
+                <strong class="metric__value" id="mixRh">—</strong>
+              </div>
+              <div class="metric">
+                <span class="metric__label">d, г/кг</span>
+                <strong class="metric__value" id="mixD">—</strong>
+              </div>
+              <div class="metric">
+                <span class="metric__label">i, кДж/кг</span>
+                <strong class="metric__value" id="mixI">—</strong>
+              </div>
+            </div>
+
+            <div class="result-note" id="mixNote"></div>
+            <div class="inline-warning" id="mixWarning" hidden></div>
+          </div>
+        </section>
+
+        <section class="inspector-section chain-section" id="chainStartSection" hidden aria-labelledby="chainStartHeading">
+          <div class="section-heading">
+            <h3 id="chainStartHeading">Начальное состояние</h3>
+            <span class="section-note">точка A</span>
+          </div>
+          <article class="state-card chain-start-card">
+            <div class="state-head">
+              <div class="state-id">
+                <span class="point-dot point-dot--a">A</span>
+                <span class="state-title">Начальный воздух</span>
+              </div>
+            </div>
+            <div class="state-caption" id="chainStartCaption"></div>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Температура, °C</span>
+                <input class="num-input" id="chainStartT" type="number" step="any" min="-50" max="80" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span class="field-label">φ, %</span>
+                <input class="num-input" id="chainStartRh" type="number" step="any" min="0" max="100" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <div class="state-error" id="chainStartError" role="alert"></div>
+            <div class="state-meta" id="chainStartMeta"></div>
+          </article>
+        </section>
+
+        <section class="inspector-section chain-section" id="chainStagesSection" hidden aria-labelledby="chainStagesHeading">
+          <div class="section-heading">
+            <h3 id="chainStagesHeading">Этапы обработки</h3>
+            <span class="section-note" id="chainStagesNote"></span>
+          </div>
+          <div class="chain-stages" id="chainStages"></div>
+          <div class="inline-warning" id="chainError" hidden></div>
+        </section>
+
+        <section class="inspector-section chain-section" id="chainSummarySection" hidden aria-labelledby="chainSummaryHeading">
+          <div class="section-heading">
+            <h3 id="chainSummaryHeading">Итоговая таблица</h3>
+            <span class="section-note">на 1 кг сухого воздуха</span>
+          </div>
+          <div id="chainSummary" class="chain-summary"></div>
+        </section>
+
+        <section class="inspector-section commentary-section" aria-labelledby="commentaryHeading">
+          <div class="section-heading">
+            <h3 id="commentaryHeading">Учебный комментарий</h3>
+            <span class="section-note" id="commentCategory"></span>
+          </div>
+          <article class="comment-card" id="commentCard">
+            <h3 id="commentTitle">—</h3>
+            <p id="commentText">—</p>
+            <div class="practice">
+              <span class="practice-label">Попробуйте</span>
+              <p id="commentPractice">—</p>
+            </div>
+          </article>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Для работы приложения нужен включённый JavaScript.</div>
+  </noscript>
+
+  <script src="psychro.js"></script>
+  <script src="scenarios.js"></script>
+  <script src="chains.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
