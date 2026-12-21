@@ -1555,9 +1555,12 @@
     const cat = categoryLabel(scenario.category);
     const icon = ICONS[style.icon] || ICONS.sliders;
     const isCustom = scenario.id === "custom";
-    const categoryText = isCustom ? "Свободный" : (isChain ? "Цепочка" : cat);
+    const categoryText = isCustom ? "Свободный" : (isChain ? "" : cat);
     const modifiedHtml = modified
       ? '<span class="preset-card__modified">изменён</span>'
+      : "";
+    const metaHtml = categoryText || modifiedHtml
+      ? '<span class="preset-card__meta">' + categoryText + modifiedHtml + "</span>"
       : "";
     const tag = !isCustom && scenario.tag
       ? '<span class="preset-card__tag">' + scenario.tag + "</span>"
@@ -1572,7 +1575,7 @@
         '<span class="preset-card__row">' +
           '<span class="preset-icon" aria-hidden="true">' + icon + "</span>" +
           '<span class="preset-card__body">' +
-            '<span class="preset-card__meta">' + categoryText + modifiedHtml + "</span>" +
+            metaHtml +
             '<span class="preset-card__title">' + scenario.title + "</span>" +
             '<span class="preset-card__states">' + summary + "</span>" +
             tag +

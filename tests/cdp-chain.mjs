@@ -175,6 +175,13 @@ check("library title chain", (await getText("libraryTitle")) === "Библиот
 check("filters hidden", (await evaluate(`document.getElementById("filters").hidden`)) === true);
 check("chain library has 4 scenarios", (await evaluate(`document.querySelectorAll("#presetList .preset-card").length`)) === 4);
 check(
+  "chain cards have no category label",
+  (await evaluate(`Array.from(document.querySelectorAll("#presetList .preset-card")).every(card => {
+    const meta = card.querySelector(".preset-card__meta");
+    return !meta || meta.textContent.trim() !== "Цепочка";
+  })`)) === true
+);
+check(
   "merged steam chain title",
   (await evaluate(`document.querySelector('[data-preset-id="chain-heat-steam"] .preset-card__title').textContent`)) === "Нагрев → паровое увлажнение"
 );
