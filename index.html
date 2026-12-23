@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Учебная i–d диаграмма влажного воздуха: готовые процессы, расчёт точек, нагрев, охлаждение, увлажнение, осушение и смешение.">
+  <meta name="description" content="Учебная i–d диаграмма влажного воздуха: готовые процессы, цепочки аппаратов, расчёт градирни, нагрев, охлаждение, увлажнение, осушение и смешение.">
   <meta name="theme-color" content="#10263b">
   <title>i–d Практикум · процессы влажного воздуха</title>
   <link rel="stylesheet" href="styles.css">
@@ -22,6 +22,7 @@
       <div class="app-mode-switch" role="tablist" aria-label="Режим приложения">
         <button class="app-mode-btn is-active" id="modeBasicBtn" type="button" role="tab" aria-selected="true" data-app-mode="basic" title="Один переход A → B или смешение потоков">Процесс</button>
         <button class="app-mode-btn" id="modeChainBtn" type="button" role="tab" aria-selected="false" data-app-mode="chain" title="Последовательность аппаратов с промежуточными точками">Цепочка</button>
+        <button class="app-mode-btn" id="modeTowerBtn" type="button" role="tab" aria-selected="false" data-app-mode="tower" title="Охлаждение воды воздухом в градирне">Градирня</button>
       </div>
 
       <div class="topbar-actions">
@@ -40,7 +41,7 @@
       </div>
     </header>
 
-    <main class="workspace">
+    <main class="workspace" id="workspace">
       <aside class="library panel" aria-label="Библиотека учебных сценариев">
         <div class="panel-heading">
           <div class="eyebrow" id="libraryEyebrow">Учебные сценарии</div>
@@ -49,9 +50,31 @@
         </div>
         <div class="filters" id="filters" role="group" aria-label="Фильтр сценариев"></div>
         <div class="preset-list" id="presetList"></div>
-        <div class="library-footnote">
+        <div class="library-footnote" id="libraryFootnoteWrap">
           <span class="library-footnote__mark">i</span>
           <span id="libraryFootnote">Учебная модель. Сценарии рассчитаны для давления 101 325 Па; параметры можно менять вручную.</span>
+        </div>
+        <div class="tower-info" id="towerInfo" hidden>
+          <p class="tower-info__lead">Воздух контактирует с охлаждаемой водой, нагревается и увлажняется. На диаграмме показаны состояния воздуха на входе и выходе градирни.</p>
+          <div class="tower-info__card">
+            <div class="tower-info__kicker">Тепловой баланс</div>
+            <div class="tower-info__formula">Q = G<sub>в</sub> · c<sub>в</sub> · (t<sub>вх</sub> − t<sub>вых</sub>)</div>
+            <div class="tower-info__formula">h<sub>B</sub> = h<sub>A</sub> + Q / G<sub>сух</sub></div>
+          </div>
+          <div class="tower-info__block">
+            <h3>Допущения</h3>
+            <ul>
+              <li>воздух на выходе насыщен, φ = 100 %;</li>
+              <li>давление 101 325 Па, плотность воды 1000 кг/м³;</li>
+              <li>испарение определяется по разности влагосодержаний воздуха;</li>
+              <li>унос, продувка и нагрев от вентилятора не учитываются.</li>
+            </ul>
+          </div>
+          <div class="tower-info__block">
+            <h3>Что показывает диаграмма</h3>
+            <p>A — входной воздух, B — насыщенный воздух после градирни. Прямая A–B — результирующий процесс; реальная траектория по высоте аппарата может быть криволинейной.</p>
+          </div>
+          <div class="tower-info__note">Учебная оценка. Для проектных расчётов нужны паспортные характеристики насадки и число Меркеля.</div>
         </div>
       </aside>
 
@@ -83,6 +106,10 @@
 
         <footer class="chart-foot">
           <div class="chain-legend" id="chainLegend" hidden aria-label="Этапы цепочки"></div>
+          <div class="tower-legend" id="towerLegend" hidden aria-label="Обозначения градирни">
+            <span class="tower-legend__item"><i class="tower-legend__dot tower-legend__dot--a">A</i>воздух на входе</span>
+            <span class="tower-legend__item"><i class="tower-legend__dot tower-legend__dot--b">B</i>насыщенный воздух на выходе</span>
+          </div>
           <div class="legend" aria-label="Обозначения на диаграмме">
             <span class="legend__item"><i class="legend__sample legend__sample--iso"></i>изотермы t</span>
             <span class="legend__item"><i class="legend__sample legend__sample--i"></i>энтальпия i</span>
@@ -301,7 +328,93 @@
           <div id="chainSummary" class="chain-summary"></div>
         </section>
 
-        <section class="inspector-section commentary-section" aria-labelledby="commentaryHeading">
+        <section class="inspector-section tower-section" id="towerAirSection" hidden aria-labelledby="towerAirHeading">
+          <div class="section-heading">
+            <h3 id="towerAirHeading">Входной воздух</h3>
+            <span class="section-note">точка A</span>
+          </div>
+          <article class="state-card tower-air-card">
+            <div class="state-head">
+              <div class="state-id">
+                <span class="point-dot point-dot--a">A</span>
+                <span class="state-title">Воздух на входе</span>
+              </div>
+            </div>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Температура, °C</span>
+                <input class="num-input" id="towerAirT" type="number" step="any" min="-50" max="80" data-tower-field="airT" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span class="field-label">φ, %</span>
+                <input class="num-input" id="towerAirRh" type="number" step="any" min="0" max="100" data-tower-field="airRh" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <label class="field tower-flow">
+              <span class="field-label">Расход воздуха при параметрах входа</span>
+              <span class="tower-flow-row">
+                <input class="num-input" id="towerAirFlow" type="number" step="any" min="0.000001" data-tower-field="airFlow" inputmode="decimal" autocomplete="off" spellcheck="false">
+                <select class="mode-select tower-unit-select" id="towerAirFlowUnit" aria-label="Единицы расхода воздуха">
+                  <option value="m3h">м³/ч</option>
+                  <option value="ls">л/с</option>
+                  <option value="m3s">м³/с</option>
+                  <option value="kgs">кг сух./с</option>
+                </select>
+              </span>
+            </label>
+            <div class="state-meta" id="towerAirMeta"></div>
+          </article>
+        </section>
+
+        <section class="inspector-section tower-section" id="towerWaterSection" hidden aria-labelledby="towerWaterHeading">
+          <div class="section-heading">
+            <h3 id="towerWaterHeading">Вода</h3>
+            <span class="section-note">вход → выход</span>
+          </div>
+          <article class="state-card tower-water-card">
+            <div class="state-head">
+              <div class="state-id">
+                <span class="state-title">Вода в контуре</span>
+              </div>
+            </div>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">На входе, °C</span>
+                <input class="num-input" id="towerWaterInT" type="number" step="any" min="0.1" max="80" data-tower-field="waterIn" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field">
+                <span class="field-label">На выходе, °C</span>
+                <input class="num-input" id="towerWaterOutT" type="number" step="any" min="0.1" max="80" data-tower-field="waterOut" inputmode="decimal" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <label class="field tower-flow">
+              <span class="field-label">Расход воды на входе</span>
+              <span class="tower-flow-row">
+                <input class="num-input" id="towerWaterFlow" type="number" step="any" min="0.000001" data-tower-field="waterFlow" inputmode="decimal" autocomplete="off" spellcheck="false">
+                <select class="mode-select tower-unit-select" id="towerWaterFlowUnit" aria-label="Единицы расхода воды">
+                  <option value="m3h">м³/ч</option>
+                  <option value="ls">л/с</option>
+                  <option value="m3s">м³/с</option>
+                  <option value="th">т/ч</option>
+                  <option value="kgs">кг/с</option>
+                </select>
+              </span>
+            </label>
+            <div class="state-meta" id="towerWaterMeta"></div>
+          </article>
+        </section>
+
+        <section class="inspector-section tower-section" id="towerResultSection" hidden aria-labelledby="towerResultHeading">
+          <div class="section-heading">
+            <h3 id="towerResultHeading">Результат</h3>
+            <span class="section-note">воздух на выходе насыщен</span>
+          </div>
+          <div class="inline-warning" id="towerError" hidden role="alert"></div>
+          <div class="tower-warning" id="towerWarning" hidden></div>
+          <div class="chain-summary tower-summary" id="towerSummary"></div>
+        </section>
+
+        <section class="inspector-section commentary-section" id="commentarySection" aria-labelledby="commentaryHeading">
           <div class="section-heading">
             <h3 id="commentaryHeading">Учебный комментарий</h3>
             <span class="section-note" id="commentCategory"></span>
@@ -328,6 +441,7 @@
   <script src="psychro.js"></script>
   <script src="scenarios.js"></script>
   <script src="chains.js"></script>
+  <script src="tower.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

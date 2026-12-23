@@ -39,7 +39,7 @@ html = replaceOnce(
   "styles.css"
 );
 
-for (const script of ["psychro.js", "scenarios.js", "chains.js", "app.js"]) {
+for (const script of ["psychro.js", "scenarios.js", "chains.js", "tower.js", "app.js"]) {
   const source = read(script).replace(/<\/script/gi, "<\\/script");
   html = replaceOnce(
     html,

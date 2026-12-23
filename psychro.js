@@ -87,6 +87,12 @@
     return C_PA * t + (d / 1000) * (R0 + C_PV * t);
   }
 
+  /** Удельный объём влажного воздуха, м³/кг сухого воздуха. */
+  function specificVolume(t, d, P) {
+    P = P || P0;
+    return 287.05 * (t + 273.15) * (1 + 1.6078 * (d / 1000)) / P;
+  }
+
   /** Температура по d и i: обращение формулы энтальпии. */
   function temperatureFromDI(d, i) {
     return (i - (d / 1000) * R0) / (C_PA + (d / 1000) * C_PV);
@@ -230,6 +236,7 @@
     satHumidity,
     relativeHumidity,
     enthalpy,
+    specificVolume,
     temperatureFromDI,
     humidityFromTI,
     dewPoint,

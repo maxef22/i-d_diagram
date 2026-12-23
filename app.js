@@ -7,6 +7,7 @@
   const P = window.Psychro;
   const S = window.Scenarios;
   const C = window.Chains;
+  const T = window.Tower;
   const P0 = P.P0;
 
   const NS = "http://www.w3.org/2000/svg";
@@ -25,17 +26,21 @@
   const $ = (id) => document.getElementById(id);
 
   const els = {
+    workspace: $("workspace"),
     resetBtn: $("resetBtn"),
     exportBtn: $("exportBtn"),
     exportBtnLabel: $("exportBtnLabel"),
     modeBasicBtn: $("modeBasicBtn"),
     modeChainBtn: $("modeChainBtn"),
+    modeTowerBtn: $("modeTowerBtn"),
     filters: $("filters"),
     presetList: $("presetList"),
     libraryEyebrow: $("libraryEyebrow"),
     libraryTitle: $("libraryTitle"),
     librarySubtitle: $("librarySubtitle"),
     libraryFootnote: $("libraryFootnote"),
+    libraryFootnoteWrap: $("libraryFootnoteWrap"),
+    towerInfo: $("towerInfo"),
     processPill: $("processPill"),
     processPillText: $("processPillText"),
     statusLabel: $("statusLabel"),
@@ -63,6 +68,24 @@
     chainError: $("chainError"),
     chainSummary: $("chainSummary"),
     chainLegend: $("chainLegend"),
+    towerLegend: $("towerLegend"),
+    towerAirSection: $("towerAirSection"),
+    towerWaterSection: $("towerWaterSection"),
+    towerResultSection: $("towerResultSection"),
+    towerAirT: $("towerAirT"),
+    towerAirRh: $("towerAirRh"),
+    towerAirFlow: $("towerAirFlow"),
+    towerAirFlowUnit: $("towerAirFlowUnit"),
+    towerAirMeta: $("towerAirMeta"),
+    towerWaterInT: $("towerWaterInT"),
+    towerWaterOutT: $("towerWaterOutT"),
+    towerWaterFlow: $("towerWaterFlow"),
+    towerWaterFlowUnit: $("towerWaterFlowUnit"),
+    towerWaterMeta: $("towerWaterMeta"),
+    towerError: $("towerError"),
+    towerSummary: $("towerSummary"),
+    towerWarning: $("towerWarning"),
+    commentarySection: $("commentarySection"),
     swapBtn: $("swapBtn"),
     titleA: $("titleA"),
     titleB: $("titleB"),
@@ -177,7 +200,8 @@
     view: null,
     dragging: null,
     custom: null,
-    chain: null
+    chain: null,
+    tower: null
   };
 
   const drag = {
@@ -220,6 +244,11 @@
       return (0).toFixed(digits === undefined ? 1 : digits).replace(".", ",");
     }
     return (rounded > 0 ? "+" : "−") + Math.abs(rounded).toFixed(digits === undefined ? 1 : digits).replace(".", ",");
+  }
+
+  function fmtCompact(value, digits) {
+    if (!Number.isFinite(value)) return "—";
+    return fmt(value, digits).replace(/(,\d*?)0+$/, "$1").replace(/,$/, "");
   }
 
   function toInputNumber(value, digits) {
@@ -342,6 +371,33 @@
     syncResultScopeNote();
   }
 
+  function recomputeTower() {
+    if (!state.tower) return null;
+    state.tower.result = T.solve(state.tower);
+    return state.tower.result;
+  }
+
+  function initTowerSession() {
+    state.tower = Object.assign({}, T.DEFAULTS, { result: null });
+    recomputeTower();
+  }
+
+  function resetTowerSession() {
+    state.tower = Object.assign({}, T.DEFAULTS, { result: null });
+    recomputeTower();
+  }
+
+  function towerInletState() {
+    if (!state.tower) return null;
+    const airT = Number(state.tower.airT);
+    const airRh = Number(state.tower.airRh);
+    if (!Number.isFinite(airT) || !Number.isFinite(airRh)) return null;
+    if (airT < HARD.tMin || airT > HARD.tMax || airRh < 0 || airRh > 100) return null;
+    const airIn = P.stateFromTRh(airT, airRh, P0);
+    if (!Number.isFinite(airIn.d) || airIn.d > HARD.dMax) return null;
+    return airIn;
+  }
+
   function showToast(message) {
     window.clearTimeout(toastTimer);
     els.toast.textContent = message;
@@ -456,6 +512,15 @@
     if (state.appMode === "chain") {
       const states = state.chain && state.chain.result ? state.chain.result.states : [];
       return states.length ? states : [state.chain.start];
+    }
+    if (state.appMode === "tower") {
+      const points = [];
+      const airIn = towerInletState();
+      if (airIn) points.push(airIn);
+      if (state.tower && state.tower.result && state.tower.result.ok) {
+        points.push(state.tower.result.airOut);
+      }
+      return points.length ? points : [{ t: 20, d: 5 }];
     }
     return [state.A, state.B];
   }
@@ -786,6 +851,13 @@
         hint: "Последовательность этапов обработки воздуха."
       };
     }
+    if (state.appMode === "tower") {
+      return {
+        title: "Градирня · насыщенный выход",
+        tone: "tower",
+        hint: "Вода охлаждается, воздух нагревается и увлажняется."
+      };
+    }
     if (state.mixing) {
       return {
         title: "Смешение потоков",
@@ -800,6 +872,12 @@
   function renderModeBadge() {
     let text = "Сценарий";
     let cls = "mode-badge";
+
+    if (state.appMode === "tower") {
+      els.modeBadge.className = "mode-badge";
+      els.modeBadge.textContent = "Градирня";
+      return;
+    }
 
     if (state.appMode === "chain") {
       text = state.chain.modified ? "Изменена вручную" : "Цепочка";
@@ -825,7 +903,13 @@
     const info = processInfo();
     els.processPill.dataset.tone = info.tone;
     els.processPillText.textContent = info.title;
-    if (state.appMode === "chain") {
+    if (state.appMode === "tower") {
+      els.statusLabel.textContent = "Текущий расчёт";
+      els.chart.setAttribute(
+        "aria-label",
+        "i–d диаграмма влажного воздуха. Градирня. A — воздух на входе, B — насыщенный воздух на выходе."
+      );
+    } else if (state.appMode === "chain") {
       els.statusLabel.textContent = "Текущая цепочка";
       els.chart.setAttribute(
         "aria-label",
@@ -1425,46 +1509,307 @@
     if (state.chain.modified !== before) renderLibrary();
   }
 
+  /* ------------------------------------------------------------------------
+     Градирня: ввод, пересчёт и результат
+     ------------------------------------------------------------------------ */
+
+  function clearTowerInvalid() {
+    [els.towerAirT, els.towerAirRh, els.towerAirFlow, els.towerWaterInT,
+     els.towerWaterOutT, els.towerWaterFlow].forEach(function (input) {
+      input.classList.remove("is-invalid");
+    });
+  }
+
+  function renderTowerAirMeta() {
+    if (!state.tower) return;
+    const airIn = towerInletState();
+    if (!airIn) {
+      els.towerAirMeta.innerHTML = "—";
+      return;
+    }
+    const td = airIn.d > 1e-7 ? fmt(P.dewPoint(airIn.d, P0), 1) : "—";
+    const tm = fmt(P.wetBulb(airIn.t, airIn.d, P0), 1);
+    els.towerAirMeta.innerHTML =
+      '<span class="tower-meta-item">d <b>' + fmt(airIn.d, 2) + "</b>&nbsp;г/кг</span>" +
+      '<span class="tower-meta-item">i <b>' + fmt(airIn.i, 2) + "</b>&nbsp;кДж/кг</span>" +
+      '<span class="tower-meta-item">t<sub>р</sub> <b>' + td + "</b>&nbsp;°C</span>" +
+      '<span class="tower-meta-item">t<sub>м</sub> <b>' + tm + "</b>&nbsp;°C</span>";
+    els.towerAirMeta.title =
+      "d — влагосодержание; i — энтальпия; tр — точка росы; tм — температура мокрого термометра. Расход воздуха задан при параметрах входа.";
+  }
+
+  function renderTowerWaterMeta() {
+    if (!state.tower) return;
+    const unit = T.WATER_FLOW_UNITS[state.tower.waterFlowUnit];
+    const mass = unit ? unit.toKgS(Number(state.tower.waterFlow)) : NaN;
+    const waterIn = Number(state.tower.waterIn);
+    const waterOut = Number(state.tower.waterOut);
+    if (!unit || !(mass > 0) || !Number.isFinite(waterIn) || !Number.isFinite(waterOut) || !(waterIn > waterOut)) {
+      els.towerWaterMeta.textContent = "—";
+      return;
+    }
+    const q = mass * P.C_WATER * (waterIn - waterOut);
+    els.towerWaterMeta.innerHTML =
+      "масса <b>" + fmt(mass, 2) + "</b> кг/с · Q<sub>воды</sub> <b>" +
+      fmt(q, 1) + "</b> кВт";
+  }
+
+  function renderTowerForm() {
+    if (!state.tower) return;
+    const t = state.tower;
+    els.towerAirT.value = toInputNumber(t.airT, 1);
+    els.towerAirRh.value = toInputNumber(t.airRh, 1);
+    els.towerAirFlow.value = toInputNumber(t.airFlow, 2);
+    els.towerAirFlowUnit.value = t.airFlowUnit;
+    els.towerWaterInT.value = toInputNumber(t.waterIn, 1);
+    els.towerWaterOutT.value = toInputNumber(t.waterOut, 1);
+    els.towerWaterFlow.value = toInputNumber(t.waterFlow, 2);
+    els.towerWaterFlowUnit.value = t.waterFlowUnit;
+    clearTowerInvalid();
+    renderTowerAirMeta();
+    renderTowerWaterMeta();
+  }
+
+  function towerAfterEdit() {
+    recomputeTower();
+    state.view = computeViewBounds(currentViewPoints());
+    renderTowerAirMeta();
+    renderTowerWaterMeta();
+    renderTowerResult();
+    renderModeBadge();
+    renderHeaderStatus();
+    renderChart();
+  }
+
+  function handleTowerInput(event, commit) {
+    if (state.appMode !== "tower") return;
+    const input = event.target.closest ? event.target.closest("[data-tower-field]") : null;
+    if (!input) return;
+    const field = input.getAttribute("data-tower-field");
+    const value = parseNumber(input.value);
+    if (!Number.isFinite(value)) {
+      if (commit) {
+        input.classList.add("is-invalid");
+        els.towerError.hidden = false;
+        els.towerError.textContent = "Введите число.";
+      }
+      return;
+    }
+
+    input.classList.remove("is-invalid");
+    if (state.tower[field] !== value) {
+      state.tower[field] = value;
+      if (!commit) {
+        towerAfterEdit();
+        return;
+      }
+    }
+    if (commit) {
+      renderTowerForm();
+      towerAfterEdit();
+    }
+  }
+
+  function swapTowerFlowUnit(select, kind) {
+    if (!state.tower) return;
+    if (kind === "air") {
+      const oldUnit = state.tower.airFlowUnit;
+      const newUnit = select.value;
+      const oldDef = T.AIR_FLOW_UNITS[oldUnit];
+      const newDef = T.AIR_FLOW_UNITS[newUnit];
+      if (!oldDef || !newDef) return;
+      const air = towerInletState();
+      if (air) {
+        const v = P.specificVolume(air.t, air.d, P0);
+        const mass = oldDef.toKgS(state.tower.airFlow, v);
+        state.tower.airFlow = newDef.fromKgS(mass, v);
+      }
+      state.tower.airFlowUnit = newUnit;
+      return;
+    }
+
+    const oldUnit = state.tower.waterFlowUnit;
+    const newUnit = select.value;
+    const oldDef = T.WATER_FLOW_UNITS[oldUnit];
+    const newDef = T.WATER_FLOW_UNITS[newUnit];
+    if (!oldDef || !newDef) return;
+    const mass = oldDef.toKgS(state.tower.waterFlow);
+    state.tower.waterFlow = newDef.fromKgS(mass);
+    state.tower.waterFlowUnit = newUnit;
+  }
+
+  function handleTowerUnitChange(event) {
+    if (state.appMode !== "tower") return;
+    const select = event.target.closest ? event.target.closest("select") : null;
+    if (!select) return;
+    if (select === els.towerAirFlowUnit) {
+      swapTowerFlowUnit(select, "air");
+    } else if (select === els.towerWaterFlowUnit) {
+      swapTowerFlowUnit(select, "water");
+    } else {
+      return;
+    }
+    renderTowerForm();
+    towerAfterEdit();
+  }
+
+  function renderTowerResult() {
+    if (!state.tower) return;
+    const result = state.tower.result;
+    if (!result) {
+      els.towerError.hidden = true;
+      els.towerSummary.innerHTML = "";
+      els.towerWarning.hidden = true;
+      return;
+    }
+    if (!result.ok) {
+      els.towerError.hidden = false;
+      els.towerError.textContent = result.error || "Не удалось рассчитать градирню.";
+      els.towerSummary.innerHTML = "";
+      els.towerWarning.hidden = true;
+      return;
+    }
+
+    els.towerError.hidden = true;
+    els.towerError.textContent = "";
+    const air = result.airOut;
+    const waterUnit = T.WATER_FLOW_UNITS[state.tower.waterFlowUnit] || T.WATER_FLOW_UNITS.m3h;
+    const waterOut = waterUnit.fromKgS(result.waterOutKgS);
+    const evap = waterUnit.fromKgS(result.evaporationKgS);
+    const unitLabel = waterUnit.label;
+
+    const finalHtml =
+      '<span class="chain-final__label">Выход</span>' +
+      "<b>B</b>" +
+      " · t <b>" + fmt(air.t, 1) + "</b> °C" +
+      " · φ <b>" + fmt(air.rh, 1) + "</b> %" +
+      " · d <b>" + fmt(air.d, 2) + "</b> г/кг" +
+      " · i <b>" + fmt(air.i, 1) + "</b> кДж/кг";
+
+    const totalsHtml =
+      '<div class="metric-grid chain-totals">' +
+        '<div class="metric"><span class="metric__label">Тепловая мощность, кВт</span><strong class="metric__value">' + fmt(result.qKw, 1) + "</strong></div>" +
+        '<div class="metric"><span class="metric__label">Испарение, % воды</span><strong class="metric__value">' + fmt(result.evaporationPercent, 2) + "</strong></div>" +
+        '<div class="metric"><span class="metric__label">Вода на выходе, ' + escapeHtml(unitLabel) + '</span><strong class="metric__value">' + fmt(waterOut, 2) + "</strong></div>" +
+        '<div class="metric"><span class="metric__label">Приближение к tм, K</span><strong class="metric__value">' + fmt(result.approachK, 1) + "</strong></div>" +
+      "</div>";
+
+    const rows = [
+      ["Расход сухого воздуха", fmt(result.airKgS, 2) + " кг/с"],
+      ["L/G — вода / воздух", fmt(result.lgRatio, 2) + " кг/кг"],
+      ["Объёмное отношение воздух / вода", fmt(result.airWaterVolumeRatio, 1) + " м³/м³"],
+      ["Расход воды на входе", fmt(result.waterKgS, 2) + " кг/с"],
+      ["Испарение", fmt(evap, 2) + " " + unitLabel],
+      ["Температура мокрого термометра на входе", fmt(result.wetBulbIn, 1) + " °C"]
+    ];
+    const body = rows.map(function (row) {
+      return "<tr><td>" + escapeHtml(row[0]) + '</td><td class="cell-mono">' + escapeHtml(row[1]) + "</td></tr>";
+    }).join("");
+
+    const tableHtml =
+      '<div class="chain-table-wrap">' +
+        '<table class="chain-table tower-table">' +
+          '<colgroup><col style="width:58%"><col style="width:42%"></colgroup>' +
+          "<thead><tr><th>Показатель</th><th>Значение</th></tr></thead>" +
+          "<tbody>" + body + "</tbody>" +
+        "</table>" +
+      "</div>";
+
+    els.towerSummary.innerHTML =
+      '<div class="chain-final">' + finalHtml + "</div>" +
+      totalsHtml +
+      tableHtml +
+      '<div class="result-note">Упрощённый баланс: Q = G<sub>в</sub> · c<sub>в</sub> · (t<sub>вх</sub> − t<sub>вых</sub>); ' +
+      "испарение учитывается отдельно по разности влагосодержаний. Воздух на выходе принят насыщенным.</div>";
+
+    if (result.warnings && result.warnings.length) {
+      els.towerWarning.hidden = false;
+      els.towerWarning.innerHTML = result.warnings.map(function (warning) {
+        return "<div>" + escapeHtml(warning) + "</div>";
+      }).join("");
+    } else {
+      els.towerWarning.hidden = true;
+      els.towerWarning.innerHTML = "";
+    }
+  }
+
   function syncModeLayout() {
-    const chainMode = state.appMode === "chain";
+    const mode = state.appMode;
+    const chainMode = mode === "chain";
+    const towerMode = mode === "tower";
+    const basicMode = mode === "basic";
     const basicBtn = els.modeBasicBtn;
     const chainBtn = els.modeChainBtn;
+    const towerBtn = els.modeTowerBtn;
 
-    basicBtn.classList.toggle("is-active", !chainMode);
+    basicBtn.classList.toggle("is-active", basicMode);
     chainBtn.classList.toggle("is-active", chainMode);
-    basicBtn.setAttribute("aria-selected", String(!chainMode));
+    towerBtn.classList.toggle("is-active", towerMode);
+    basicBtn.setAttribute("aria-selected", String(basicMode));
     chainBtn.setAttribute("aria-selected", String(chainMode));
+    towerBtn.setAttribute("aria-selected", String(towerMode));
 
-    els.libraryEyebrow.textContent = chainMode ? "Составные процессы" : "Учебные сценарии";
-    els.libraryTitle.textContent = chainMode ? "Библиотека цепочек" : "Библиотека процессов";
-    els.librarySubtitle.textContent = chainMode
-      ? "Последовательности аппаратов с промежуточными точками"
-      : "Готовые примеры с типовыми условиями и пояснениями";
-    els.filters.hidden = chainMode;
+    els.libraryEyebrow.textContent = towerMode
+      ? "Инженерная модель"
+      : chainMode ? "Составные процессы" : "Учебные сценарии";
+    els.libraryTitle.textContent = towerMode
+      ? "Градирня"
+      : chainMode ? "Библиотека цепочек" : "Библиотека процессов";
+    els.librarySubtitle.textContent = towerMode
+      ? "Охлаждение воды воздухом: баланс теплоты и влаги"
+      : chainMode
+        ? "Последовательности аппаратов с промежуточными точками"
+        : "Готовые примеры с типовыми условиями и пояснениями";
+    els.filters.hidden = chainMode || towerMode;
+    els.presetList.hidden = towerMode;
+    els.libraryFootnoteWrap.hidden = towerMode;
+    els.towerInfo.hidden = !towerMode;
+    els.workspace.classList.toggle("is-tower", towerMode);
 
-    els.inspectorTitle.textContent = chainMode ? "Параметры цепочки" : "Параметры процесса";
-    els.pointsSection.hidden = chainMode;
-    els.resultSection.hidden = chainMode;
+    els.inspectorTitle.textContent = towerMode
+      ? "Параметры градирни"
+      : chainMode ? "Параметры цепочки" : "Параметры процесса";
+    els.pointsSection.hidden = chainMode || towerMode;
+    els.resultSection.hidden = chainMode || towerMode;
     els.chainStartSection.hidden = !chainMode;
     els.chainStagesSection.hidden = !chainMode;
     els.chainSummarySection.hidden = !chainMode;
+    els.towerAirSection.hidden = !towerMode;
+    els.towerWaterSection.hidden = !towerMode;
+    els.towerResultSection.hidden = !towerMode;
+    els.commentarySection.hidden = towerMode;
+    if (!chainMode) els.chainLegend.hidden = true;
+    els.towerLegend.hidden = !towerMode;
 
-    els.exportBtnLabel.textContent = chainMode ? "Скачать отчёт" : "Скачать PNG";
-    els.exportBtn.title = chainMode
-      ? "Скачать отчёт с диаграммой и таблицей этапов в PNG"
-      : "Скачать диаграмму с подписью в PNG";
-    els.exportBtn.setAttribute("aria-label", chainMode ? "Скачать отчёт в PNG" : "Скачать диаграмму в PNG");
+    els.resetBtn.title = towerMode
+      ? "Вернуть исходные параметры градирни"
+      : chainMode ? "Вернуть исходные параметры выбранной цепочки" : "Вернуть исходные параметры выбранного сценария";
+    els.resetBtn.setAttribute(
+      "aria-label",
+      towerMode ? "Сбросить параметры градирни" : chainMode ? "Сбросить параметры цепочки" : "Сбросить параметры сценария"
+    );
 
-    els.chartFootHintText.textContent = chainMode
-      ? "тяните точки · наведите курсор для считывания"
+    els.exportBtnLabel.textContent = chainMode || towerMode ? "Скачать отчёт" : "Скачать PNG";
+    els.exportBtn.title = towerMode
+      ? "Скачать отчёт с диаграммой и параметрами градирни в PNG"
+      : chainMode
+        ? "Скачать отчёт с диаграммой и таблицей этапов в PNG"
+        : "Скачать диаграмму с подписью в PNG";
+    els.exportBtn.setAttribute(
+      "aria-label",
+      towerMode ? "Скачать отчёт градирни в PNG" : chainMode ? "Скачать отчёт в PNG" : "Скачать диаграмму в PNG"
+    );
+
+    els.chartFootHintText.textContent = towerMode
+      ? "наведите курсор для считывания"
       : "тяните точки · наведите курсор для считывания";
     els.chartFootHint.querySelectorAll(".point-chip").forEach(function (chip) {
-      chip.hidden = chainMode;
+      chip.hidden = chainMode || towerMode;
     });
   }
 
   function setAppMode(mode) {
-    if ((mode !== "basic" && mode !== "chain") || state.appMode === mode) return;
+    if ((mode !== "basic" && mode !== "chain" && mode !== "tower") || state.appMode === mode) return;
     if (state.dragging) endDrag();
 
     state.appMode = mode;
@@ -1473,6 +1818,9 @@
     if (mode === "chain") {
       recomputeChain();
       state.view = computeViewBounds(state.chain.result.states);
+    } else if (mode === "tower") {
+      recomputeTower();
+      state.view = computeViewBounds(currentViewPoints());
     } else {
       state.view = computeViewBounds([state.A, state.B]);
     }
@@ -1489,6 +1837,12 @@
       renderCommentary();
       renderChart();
       renderLibrary();
+    } else if (mode === "tower") {
+      renderTowerForm();
+      renderTowerResult();
+      renderModeBadge();
+      renderHeaderStatus();
+      renderChart();
     } else {
       renderPointForm("A");
       renderPointForm("B");
@@ -1705,6 +2059,38 @@
           stage: true
         });
       });
+      processModel = { points, paths };
+    } else if (state.appMode === "tower") {
+      const result = state.tower ? state.tower.result : null;
+      const airIn = towerInletState();
+      const points = [];
+      const paths = [];
+      if (airIn) {
+        points.push({
+          letter: "A",
+          state: airIn,
+          color: "#1d6fe0",
+          draggable: false,
+          title: "Воздух на входе"
+        });
+      }
+      if (result && result.ok && result.airOut) {
+        points.push({
+          letter: "B",
+          state: result.airOut,
+          color: "#cf3563",
+          draggable: false,
+          title: "Насыщенный воздух на выходе"
+        });
+        if (airIn) {
+          paths.push({
+            states: [airIn, result.airOut],
+            style: "process",
+            arrow: true,
+            stage: false
+          });
+        }
+      }
       processModel = { points, paths };
     } else {
       const A = fullState(state.A);
@@ -2711,7 +3097,143 @@
     image.src = url;
   }
 
+  function exportCaptionPng(title, lines, footer, fileNamePrefix) {
+    const svg = els.chart;
+    const clone = svg.cloneNode(true);
+    const cursorLayer = clone.querySelector("#cursorLayer");
+    if (cursorLayer) cursorLayer.remove();
+
+    clone.setAttribute("xmlns", NS);
+    clone.setAttribute("width", String(CHART.w));
+    clone.setAttribute("height", String(CHART.h));
+    clone.setAttribute("font-family", "Segoe UI, Arial, sans-serif");
+
+    const bg = document.createElementNS(NS, "rect");
+    bg.setAttribute("x", "0");
+    bg.setAttribute("y", "0");
+    bg.setAttribute("width", String(CHART.w));
+    bg.setAttribute("height", String(CHART.h));
+    bg.setAttribute("fill", "#ffffff");
+    clone.insertBefore(bg, clone.firstChild);
+
+    const serialized = new XMLSerializer().serializeToString(clone);
+    const svgBlob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const image = new Image();
+    const scale = 2;
+    const imgW = CHART.w;
+    const imgH = CHART.h;
+    const captionHeight = 96 + lines.length * 32 + 14;
+    const outW = imgW * scale;
+    const outH = (imgH + captionHeight) * scale;
+
+    els.exportBtn.disabled = true;
+    showToast("Готовим отчёт…");
+
+    image.onload = function () {
+      URL.revokeObjectURL(url);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(image, 0, 0, imgW * scale, imgH * scale);
+
+        const captionY = imgH * scale;
+        ctx.strokeStyle = "#e1e9f1";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(60, captionY + 22);
+        ctx.lineTo(outW - 60, captionY + 22);
+        ctx.stroke();
+
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = "#172e44";
+        ctx.font = "700 38px Segoe UI, Arial, sans-serif";
+        ctx.fillText(title, 60, captionY + 78);
+
+        ctx.font = "400 23px Segoe UI, Arial, sans-serif";
+        ctx.fillStyle = "#4f667c";
+        lines.forEach(function (line, index) {
+          ctx.fillText(line, 60, captionY + 126 + index * 32);
+        });
+
+        const footerY = captionY + 34 + 58 + (lines.length + 1) * 32 + 22;
+        ctx.font = "600 22px Segoe UI, Arial, sans-serif";
+        ctx.fillStyle = "#7c90a4";
+        ctx.fillText(footer, 60, Math.min(footerY, outH - 30));
+
+        canvas.toBlob(function (blob) {
+          els.exportBtn.disabled = false;
+          if (!blob) {
+            showToast("Не удалось сохранить отчёт.");
+            return;
+          }
+          const link = document.createElement("a");
+          const now = new Date();
+          const pad = function (n) { return String(n).padStart(2, "0"); };
+          link.href = URL.createObjectURL(blob);
+          link.download = fileNamePrefix + "_" + now.getFullYear() + pad(now.getMonth() + 1) +
+            pad(now.getDate()) + "_" + pad(now.getHours()) + pad(now.getMinutes()) + ".png";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(function () { URL.revokeObjectURL(link.href); }, 4000);
+          showToast("Отчёт сохранён.");
+        }, "image/png");
+      } catch (err) {
+        els.exportBtn.disabled = false;
+        showToast("Не удалось сохранить отчёт.");
+      }
+    };
+
+    image.onerror = function () {
+      URL.revokeObjectURL(url);
+      els.exportBtn.disabled = false;
+      showToast("Не удалось сохранить отчёт.");
+    };
+
+    image.src = url;
+  }
+
+  function exportTowerReport() {
+    const result = state.tower && state.tower.result;
+    if (!result || !result.ok) {
+      showToast("Сначала получите корректный расчёт градирни.");
+      return;
+    }
+    const t = state.tower;
+    const wUnit = T.WATER_FLOW_UNITS[t.waterFlowUnit] || T.WATER_FLOW_UNITS.m3h;
+    const aUnit = T.AIR_FLOW_UNITS[t.airFlowUnit] || T.AIR_FLOW_UNITS.m3h;
+    const air = result.airOut;
+    const lines = [
+      "A · воздух на входе: t = " + fmt(result.airIn.t, 1) + " °C, φ = " + fmt(result.airIn.rh, 1) +
+        " %, d = " + fmt(result.airIn.d, 2) + " г/кг, i = " + fmt(result.airIn.i, 1) + " кДж/кг",
+      "B · насыщенный воздух: t = " + fmt(air.t, 1) + " °C, φ = " + fmt(air.rh, 1) +
+        " %, d = " + fmt(air.d, 2) + " г/кг, i = " + fmt(air.i, 1) + " кДж/кг",
+      "Вода: " + fmt(t.waterIn, 1) + " → " + fmt(t.waterOut, 1) + " °C, расход " +
+        fmtCompact(t.waterFlow, 2) + " " + wUnit.label + " · воздух " + fmtCompact(t.airFlow, 2) + " " + aUnit.label,
+      "Q = " + fmt(result.qKw, 1) + " кВт · испарение " + fmt(result.evaporationPercent, 2) +
+        " % · приближение к tм " + fmt(result.approachK, 1) + " K",
+      "L/G = " + fmt(result.lgRatio, 2) + " кг/кг · воздух/вода = " +
+        fmt(result.airWaterVolumeRatio, 1) + " м³/м³ · сухой воздух " + fmt(result.airKgS, 2) + " кг/с"
+    ];
+    exportCaptionPng(
+      "I–d диаграмма · Градирня",
+      lines,
+      "Градирня · P = 101,325 кПа · учебная модель",
+      "i-d-tower-report"
+    );
+  }
+
   function exportPng() {
+    if (state.appMode === "tower") {
+      exportTowerReport();
+      return;
+    }
     if (state.appMode === "chain") {
       exportChainReport();
       return;
@@ -2855,6 +3377,14 @@
      ------------------------------------------------------------------------ */
 
   function handleReset() {
+    if (state.appMode === "tower") {
+      resetTowerSession();
+      state.view = computeViewBounds(currentViewPoints());
+      renderTowerForm();
+      towerAfterEdit();
+      showToast("Параметры градирни восстановлены.");
+      return;
+    }
     if (state.appMode === "chain") {
       loadChainScenario(state.chain.presetId);
       showToast("Параметры цепочки восстановлены.");
@@ -2880,6 +3410,7 @@
   function handlePresetClick(event) {
     const card = event.target.closest ? event.target.closest("[data-preset-id]") : null;
     if (!card) return;
+    if (state.appMode === "tower") return;
     if (state.appMode === "chain") {
       loadChainScenario(card.getAttribute("data-preset-id"));
     } else {
@@ -2890,6 +3421,7 @@
   function bindEvents() {
     els.modeBasicBtn.addEventListener("click", () => setAppMode("basic"));
     els.modeChainBtn.addEventListener("click", () => setAppMode("chain"));
+    els.modeTowerBtn.addEventListener("click", () => setAppMode("tower"));
 
     els.filters.addEventListener("click", handleFilterClick);
     els.presetList.addEventListener("click", handlePresetClick);
@@ -2929,6 +3461,19 @@
     els.inputA2.addEventListener("keydown", handleInputKeydown);
     els.inputB1.addEventListener("keydown", handleInputKeydown);
     els.inputB2.addEventListener("keydown", handleInputKeydown);
+
+    [els.towerAirT, els.towerAirRh, els.towerAirFlow,
+     els.towerWaterInT, els.towerWaterOutT, els.towerWaterFlow].forEach(function (input) {
+      input.addEventListener("input", function (event) {
+        handleTowerInput(event, false);
+      });
+      input.addEventListener("change", function (event) {
+        handleTowerInput(event, true);
+      });
+      input.addEventListener("keydown", handleInputKeydown);
+    });
+    els.towerAirFlowUnit.addEventListener("change", handleTowerUnitChange);
+    els.towerWaterFlowUnit.addEventListener("change", handleTowerUnitChange);
 
 
     els.swapBtn.addEventListener("click", swapPoints);
@@ -2987,6 +3532,7 @@
   function init() {
     state.custom = cloneDefaultCustom();
     initChainSession();
+    initTowerSession();
     bindEvents();
     renderFilters();
     syncModeLayout();
